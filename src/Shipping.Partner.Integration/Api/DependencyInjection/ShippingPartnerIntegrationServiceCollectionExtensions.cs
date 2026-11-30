@@ -32,7 +32,15 @@ public static class ShippingPartnerIntegrationServiceCollectionExtensions
         services.Configure<PartnerCredentialOptions>(
             configuration.GetSection(PartnerCredentialOptions.SectionName));
         services.AddSingleton<IShippingPartnerRepository, InMemoryShippingPartnerRepository>();
-        services.AddSingleton<IShipmentEventStore, InMemoryShipmentEventStore>();
+        if (configuration.GetValue<bool>("Webhooks:Enabled"))
+        {
+            services.AddSingleton(provider => new DurableWebhookStore(
+                configuration["Webhooks:StorePath"] ?? "data/webhook-outbox.json", configuration));
+            services.AddSingleton<IShipmentEventStore>(provider => provider.GetRequiredService<DurableWebhookStore>());
+            services.AddHostedService<WebhookWorker>();
+        }
+        else
+            services.AddSingleton<IShipmentEventStore, InMemoryShipmentEventStore>();
         services.AddSingleton<IShippingOrderRepository, InMemoryShippingOrderRepository>();
         services.AddSingleton<IPartnerCredentialRepository, InMemoryPartnerCredentialRepository>();
         services.AddSingleton(TimeProvider.System);
